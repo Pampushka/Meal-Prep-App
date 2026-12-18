@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meal Prep</title>
+<meta name="claude:search" content="A weekly meal prep planner. Plan breakfast, lunch, dinner and snacks for each day, get an automatic shopping list, keep your own recipes, track daily calories against a goal and log food spending against a weekly budget. Similar to a meal planner or grocery budget tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#f0f4f1;--panel:#fff;--tx:#14201b;--mut:#5d6b64;--ac:#8f2d56;--ac-t:#fff;--ok:#2e7d4f;--bd:#cfd9d2;--warn:#b3361f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111714;--panel:#1a221e;--tx:#e8efe9;--mut:#9aa9a0;--ac:#e58bb0;--ac-t:#2a0f1b;--ok:#6fcf97;--bd:#2f3b35;--warn:#ff8f78;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111714;--panel:#1a221e;--tx:#e8efe9;--mut:#9aa9a0;--ac:#e58bb0;--ac-t:#2a0f1b;--ok:#6fcf97;--bd:#2f3b35;--warn:#ff8f78;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 64px}
+h1{font-size:2rem;font-weight:800;letter-spacing:-.02em;margin:0}
+h2{font-size:1.15rem;font-weight:600;margin:0 0 8px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:16px}
+.wk{display:flex;align-items:center;gap:8px;font-weight:600}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--bd);margin-bottom:20px}
+nav button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:inherit;font-weight:600;color:var(--mut);cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--ac);border-color:var(--ac)}
+button,input,select,textarea{font:inherit;color:var(--tx)}
+input,select,textarea{background:var(--panel);border:1px solid var(--bd);border-radius:4px;padding:7px 9px;max-width:100%}
+textarea{width:100%;min-height:90px}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.btn{background:var(--ac);color:var(--ac-t);border:0;border-radius:4px;padding:8px 14px;font-weight:600;cursor:pointer}
+.ghost{background:none;border:1px solid var(--bd);border-radius:4px;padding:6px 11px;cursor:pointer}
+.link{background:none;border:0;color:var(--warn);cursor:pointer;padding:2px 6px}
+.panel{background:var(--panel);border:1px solid var(--bd);border-radius:4px;padding:14px;margin-bottom:16px}
+.sc{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th,td{border-bottom:1px solid var(--bd);padding:6px;text-align:left;vertical-align:middle}
+th small{display:block;color:var(--mut);font-weight:400}
+td select{width:100%;min-width:120px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.mut{color:var(--mut)}
+.item{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
+.item.done span{text-decoration:line-through;color:var(--mut)}
+.item span{flex:1}
+.bar{height:12px;background:var(--bd);border-radius:2px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok)}
+.bar.over>i{background:var(--warn)}
+.big{font-size:2.4rem;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.chart{display:flex;gap:8px;align-items:end;height:120px;margin-top:8px}
+.chart div{flex:1;text-align:center;font-size:.8rem;color:var(--mut);display:flex;flex-direction:column;justify-content:end;height:100%}
+.chart i{display:block;background:var(--ok);border-radius:2px 2px 0 0;min-height:2px}
+.chart i.over{background:var(--warn)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState,useEffect}=React;
+const html=htm.bind(React.createElement);
+const DAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const SLOTS=["Breakfast","Lunch","Dinner","Snack"];
+const CATS=["Groceries","Eating out","Snacks","Other"];
+const KEY="mealprep-v1";
+const uid=()=>Math.random().toString(36).slice(2,9);
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const dt=s=>new Date(s+"T00:00");
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const monday=d=>addDays(d,-((d.getDay()+6)%7));
+const short=d=>d.toLocaleDateString(undefined,{month:"short",day:"numeric"});
+const rnd=q=>Math.round(q*10)/10;
+function parse(l){const m=l.trim().match(/^([\d.]+)\s*([a-zA-Z]*)\s+(.+)$/);return m?{q:+m[1],u:m[2].toLowerCase(),n:m[3].trim()}:{q:0,u:"",n:l.trim()}}
+function seed(){
+ const R=(name,cal,cost,ing,steps)=>({id:uid(),name,cal,cost,ing,steps});
+ return {recipes:[
+  R("Overnight oats",350,1.2,"50 g rolled oats\n200 ml milk\n1 banana\n1 tbsp honey","Mix oats and milk in a jar. Chill overnight. Top with sliced banana and honey."),
+  R("Chicken rice bowl",620,3.5,"150 g chicken breast\n80 g rice\n100 g broccoli\n1 tbsp olive oil","Cook rice. Pan-fry chicken in oil, steam broccoli, assemble."),
+  R("Chickpea curry",540,2.4,"200 g chickpeas\n100 ml coconut milk\n80 g rice\n1 onion\n80 g spinach","Soften onion, add chickpeas and coconut milk, simmer 15 min, stir in spinach. Serve over rice."),
+  R("Yogurt and berries",220,1.8,"170 g greek yogurt\n80 g berries\n1 tbsp honey","Spoon yogurt into a bowl, add berries and honey."),
+  R("Tuna salad wrap",480,2.6,"1 tortilla\n80 g tuna\n40 g lettuce\n1 tomato","Mix tuna with chopped tomato, fill tortilla with lettuce and tuna, roll."),
+  R("Pasta pomodoro",560,1.9,"100 g pasta\n150 ml tomato sauce\n1 onion\n1 tbsp olive oil","Boil pasta. Soften onion in oil, add sauce, simmer, toss with pasta.")
+ ],menus:{},checked:{},extras:{},eaten:{},foods:{},exp:[],goal:2000,budget:80,cur:"$"};
+}
+
+const L=a=>a.join('\n');
+const PLAN=[
+{id:'plan1',name:'Revuelto de huevos con salmón',cal:0,cost:0,ing:L(['45 g copos de avena','2 huevos','60 g salmón','1 porción de fruta (100 kcal)','100 g verdura (mínimo)']),steps:'Desayuno opción 01. Revuelto de huevos con salmón, verdura, pan o avena y fruta. Alternativas: pan de trigo sarraceno 65 g en lugar de la avena; salmón al natural 125 g o atún en lata al natural 100 g en lugar del salmón. Sábado: desayuna 1 h antes de correr (más si lo necesitas).'},
+{id:'plan2',name:'Bowl de frutas con huevos',cal:0,cost:0,ing:L(['40 g avena','1 porción de fruta (100 kcal)','125 g kéfir 0%','1 onza chocolate 85%','2 cucharaditas chía','2 huevos']),steps:'Desayuno opción 02. Bowl de frutas y toppings con dos huevos (avena o pan de trigo sarraceno). Alternativas: pan de trigo sarraceno 55 g en lugar de la avena; leche de almendras al gusto en lugar del kéfir; crema de cacahuete 9 g en lugar del chocolate; 1 puñadito de nueces en lugar de la chía. Sábado: desayuna 1 h antes de correr (más si lo necesitas).'},
+{id:'plan3',name:'Poke de patata, verduras, lentejas y pollo',cal:0,cost:0,ing:L(['150 g patatas (peso en crudo)','200 g verdura (mínimo)','100 g lentejas cocidas','125 g pechuga de pollo (peso en crudo)','5 g aceite de oliva virgen extra']),steps:'Comida opción 01. Alternativas: garbanzos cocidos 90 g (cuécelos 10-15 min más) en lugar de las lentejas; cinta de lomo 150 g en crudo o tofu 120 g en lugar del pollo.'},
+{id:'plan4',name:'Pescado con verdura a la plancha y quinoa',cal:0,cost:0,ing:L(['200 g verduras','125 g quinoa cocida','225 g pescado blanco o gambas','5 g aceite de oliva virgen extra (1/2 cucharada)']),steps:'Comida opción 02. Alternativas: pescado azul 95 g en crudo o tofu 130 g en lugar del pescado blanco o las gambas; aguacate 25 g en lugar del aceite.'},
+{id:'plan5',name:'Salteado de tofu con arroz integral y verduras',cal:0,cost:0,ing:L(['35 g arroz integral (peso en crudo)','200 g verdura (mínimo)','200 g tofu']),steps:'Comida opción 03. Se puede dejar preparado. Alternativas: pasta de trigo sarraceno 35 g en crudo en lugar del arroz; pechuga de pollo 200 g en crudo en lugar del tofu.'},
+{id:'plan6',name:'Ensalada de atún con feta, verduras y quinoa',cal:0,cost:0,ing:L(['200 g verdura (mínimo)','1 lata atún al natural','60 g quinoa cocida','20 g queso feta','10 g aceite de oliva virgen extra']),steps:'Cena opción 01. Alternativas: garbanzos cocidos 90 g o tostadas crujientes de sarraceno 20 g en lugar de la quinoa; queso cottage 55 g en lugar del feta.'},
+{id:'plan7',name:'Filete de ternera con quinoa y verduras salteadas',cal:0,cost:0,ing:L(['60 g quinoa cocida','100 g carne de ternera (peso en crudo)','5 g aceite de oliva virgen extra','200 g verdura (mínimo)']),steps:'Cena opción 02. Alternativas: boniato cocido 110 g o tostadas crujientes de sarraceno 20 g en lugar de la quinoa; cinta de lomo 125 g en crudo o tofu 100 g en lugar de la ternera.'},
+{id:'plan8',name:'Cena pre cardio: ensalada de atún con arroz',cal:0,cost:0,ing:L(['200 g verdura (mínimo)','1 lata atún al natural','25 g queso feta','5 g aceite de oliva virgen extra','180 g arroz blanco cocido']),steps:'Es la Cena 01 cambiando la quinoa por arroz: unas +120 kcal ese día, sin quitar nada de otras comidas. Úsala la noche antes del día de fuerza con intervalos y la noche antes de la carrera del sábado, en lugar de tu cena habitual. Alternativas: patatas cocidas 270 g o boniato cocido 300 g en lugar del arroz; tofu 40 g en lugar del atún; queso cottage 65 g en lugar del feta.'}
+];
+function Menu({s,upd,wk,rec}){
+ const m=s.menus[wk]||{};
+ const set=(k,v)=>upd(n=>{n.menus[wk]=n.menus[wk]||{};n.menus[wk][k]=v});
+ return html`<div className="panel"><div className="sc"><table>
+  <thead><tr><th></th>${SLOTS.map(x=>html`<th key=${x}>${x}</th>`)}<th>kcal</th></tr></thead>
+  <tbody>${DAYS.map((d,i)=>html`<tr key=${d}>
+   <th>${d}<small>${short(addDays(dt(wk),i))}</small></th>
+   ${SLOTS.map(sl=>html`<td key=${sl}><select aria-label=${d+" "+sl} value=${m[i+"|"+sl]||""} onChange=${e=>set(i+"|"+sl,e.target.value)}><option value="">none</option>${s.recipes.map(r=>html`<option key=${r.id} value=${r.id}>${r.name}</option>`)}</select></td>`)}
+   <td>${SLOTS.reduce((a,sl)=>a+((rec(m[i+"|"+sl])||{}).cal||0),0)}</td></tr>`)}</tbody></table></div>
+  <div className="row" style=${{marginTop:12}}><button className="ghost" onClick=${()=>upd(n=>{delete n.menus[wk]})}>Clear week</button><span className="mut">Pick recipes for each meal. The shopping list updates on its own.</span></div></div>`;
+}
+
+function Shop({s,upd,wk,rec,fm}){
+ const [t,setT]=useState("");const [amt,setAmt]=useState("");
+ const m=s.menus[wk]||{};const map={};let est=0;
+ Object.values(m).forEach(id=>{const r=rec(id);if(!r)return;est+=+r.cost||0;
+  r.ing.split("\n").filter(x=>x.trim()).forEach(l=>{const p=parse(l);const k=p.n.toLowerCase()+"|"+p.u;map[k]=map[k]||{...p,q:0};map[k].q+=p.q})});
+ const items=Object.entries(map).sort((a,b)=>a[1].n.localeCompare(b[1].n));
+ const ex=s.extras[wk]||[];const ck=s.checked[wk]||{};
+ const tog=k=>upd(n=>{n.checked[wk]=n.checked[wk]||{};n.checked[wk][k]=!n.checked[wk][k]});
+ const add=()=>{if(!t.trim())return;upd(n=>{n.extras[wk]=n.extras[wk]||[];n.extras[wk].push({id:uid(),n:t.trim()})});setT("")};
+ const row=(k,label,x)=>html`<label key=${k} className=${"item"+(ck[k]?" done":"")}><input type="checkbox" checked=${!!ck[k]} onChange=${()=>tog(k)}/><span>${label}</span>${x}</label>`;
+ return html`<div className="panel">
+  <div className="row"><h2 style=${{margin:0}}>Shopping list</h2><span className="mut">Estimated cost ${fm(est)}</span></div>
+  ${!items.length&&!ex.length?html`<p className="mut">Nothing yet. Add meals in the Menu tab and their ingredients appear here.</p>`:null}
+  ${items.map(([k,i])=>row(k,(i.q?rnd(i.q)+" ":"")+(i.u?i.u+" ":"")+i.n))}
+  ${ex.map(e=>row("x"+e.id,e.n,html`<button className="link" onClick=${()=>upd(n=>{n.extras[wk]=n.extras[wk].filter(y=>y.id!==e.id)})}>Remove</button>`))}
+  <div className="row" style=${{marginTop:12}}><input placeholder="Add an item" value=${t} onChange=${e=>setT(e.target.value)} onKeyDown=${e=>e.key==="Enter"&&add()}/><button className="ghost" onClick=${add}>Add item</button></div>
+  <div className="row"><input type="number" min="0" step="0.01" placeholder=${"Amount paid ("+est.toFixed(2)+" est.)"} value=${amt} onChange=${e=>setAmt(e.target.value)}/><button className="btn" onClick=${()=>{upd(n=>{n.exp.push({id:uid(),date:iso(new Date()),desc:"Weekly shop",cat:"Groceries",amt:+amt||+est.toFixed(2)})});setAmt("")}}>Log as expense</button></div></div>`;
+}
+
+function Recipes({s,upd}){
+ const [e,setE]=useState(null);
+ const save=()=>{if(!e.name.trim())return;upd(n=>{const r={...e,id:e.id||uid(),cal:+e.cal||0,cost:+e.cost||0};const i=n.recipes.findIndex(x=>x.id===r.id);if(i<0)n.recipes.push(r);else n.recipes[i]=r});setE(null)};
+ const del=id=>upd(n=>{n.recipes=n.recipes.filter(r=>r.id!==id);Object.values(n.menus).forEach(m=>Object.keys(m).forEach(k=>{if(m[k]===id)delete m[k]}))});
+ const f=(k,v)=>setE({...e,[k]:v});
+ if(e)return html`<div className="panel"><h2>${e.id?"Edit recipe":"New recipe"}</h2>
+  <div className="row"><input placeholder="Name" value=${e.name} onChange=${x=>f("name",x.target.value)}/><input type="number" placeholder="kcal per serving" value=${e.cal} onChange=${x=>f("cal",x.target.value)}/><input type="number" step="0.01" placeholder="Cost per serving" value=${e.cost} onChange=${x=>f("cost",x.target.value)}/></div>
+  <p className="mut">Ingredients, one per line, like 150 g chicken breast</p>
+  <textarea value=${e.ing} onChange=${x=>f("ing",x.target.value)}/>
+  <p className="mut">Steps</p><textarea value=${e.steps} onChange=${x=>f("steps",x.target.value)}/>
+  <div className="row" style=${{marginTop:10}}><button className="btn" onClick=${save}>Save recipe</button><button className="ghost" onClick=${()=>setE(null)}>Cancel</button></div></div>`;
+ return html`<div><div className="row"><button className="btn" onClick=${()=>setE({id:"",name:"",cal:"",cost:"",ing:"",steps:""})}>New recipe</button></div>
+  <div className="cols">${s.recipes.map(r=>html`<div className="panel" key=${r.id}><h2>${r.name}</h2>
+   <div className="mut">${r.cal} kcal, ${s.cur}${(+r.cost).toFixed(2)} per serving</div>
+   <p>${r.ing.split("\n").filter(x=>x.trim()).join(", ")}</p><p className="mut">${r.steps}</p>
+   <div className="row"><button className="ghost" onClick=${()=>setE(r)}>Edit</button><button className="link" onClick=${()=>del(r.id)}>Delete</button></div></div>`)}</div></div>`;
+}
+
+function Cal({s,upd,rec,dayTotal}){
+ const [date,setDate]=useState(iso(new Date()));
+ const [n,setN]=useState("");const [c,setC]=useState("");
+ const [q,setQ]=useState("");const [res,setRes]=useState(null);const [busy,setBusy]=useState(false);const [err,setErr]=useState("");const [gr,setGr]=useState({});
+ const find=async()=>{if(!q.trim())return;setBusy(true);setErr("");setRes(null);
+  try{const r=await fetch("https://world.openfoodfacts.org/cgi/search.pl?search_terms="+encodeURIComponent(q.trim())+"&search_simple=1&action=process&json=1&page_size=12&fields=code,product_name,brands,nutriments");
+   if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();
+   setRes((j.products||[]).map(p=>({id:p.code,name:p.product_name||"",brand:p.brands||"",k:parseFloat((p.nutriments||{})["energy-kcal_100g"])})).filter(p=>p.name&&Number.isFinite(p.k)))}
+  catch(e){setErr("Could not reach Open Food Facts. Pages hosted in this preview block outside requests; the search works when you open meal-prep.html from your own site or computer.")}
+  setBusy(false)};
+ const addDb=p=>{const g=+gr[p.id]||100;upd(x=>{x.foods[date]=x.foods[date]||[];x.foods[date].push({id:uid(),n:p.name+" ("+g+" g)",cal:Math.round(p.k*g/100)})})};
+ const d=dt(date);const di=(d.getDay()+6)%7;const m=s.menus[iso(monday(d))]||{};
+ const planned=SLOTS.map(sl=>({sl,r:rec(m[di+"|"+sl])})).filter(x=>x.r);
+ const foods=s.foods[date]||[];const total=dayTotal(date);const pct=Math.min(100,total/s.goal*100);
+ const add=()=>{if(!n.trim()||!+c)return;upd(x=>{x.foods[date]=x.foods[date]||[];x.foods[date].push({id:uid(),n:n.trim(),cal:+c})});setN("");setC("")};
+ const days=[0,1,2,3,4,5,6].map(i=>{const x=iso(addDays(monday(d),i));return {x,l:DAYS[i],t:dayTotal(x)}});
+ const mx=Math.max(s.goal*1.2,...days.map(x=>x.t));
+ return html`<div>
+  <div className="row"><input type="date" value=${date} onChange=${e=>e.target.value&&setDate(e.target.value)}/><label>Daily goal <input type="number" style=${{width:90}} value=${s.goal} onChange=${e=>upd(x=>{x.goal=+e.target.value||0})}/> kcal</label></div>
+  <div className="panel"><div className="big">${total} <small className="mut" style=${{fontSize:"1rem",fontWeight:400}}>of ${s.goal} kcal</small></div>
+   <div className=${"bar"+(total>s.goal?" over":"")} style=${{margin:"8px 0"}}><i style=${{width:pct+"%"}}></i></div>
+   <div className="mut">${total>s.goal?(total-s.goal)+" kcal over your goal":(s.goal-total)+" kcal left"}</div></div>
+  <div className="panel"><h2>Planned meals</h2>
+   ${!planned.length?html`<p className="mut">No meals planned for this day. Add some in the Menu tab.</p>`:null}
+   ${planned.map(({sl,r})=>{const k=date+"|"+sl;return html`<label key=${sl} className=${"item"+(s.eaten[k]?" done":"")}><input type="checkbox" checked=${!!s.eaten[k]} onChange=${()=>upd(x=>{x.eaten[k]=!x.eaten[k]})}/><span>${sl}: ${r.name}</span><b>${r.cal}</b></label>`})}
+   <h2 style=${{marginTop:16}}>Other food</h2>
+   ${foods.map(f=>html`<div className="item" key=${f.id}><span>${f.n}</span><b>${f.cal}</b><button className="link" onClick=${()=>upd(x=>{x.foods[date]=x.foods[date].filter(y=>y.id!==f.id)})}>Remove</button></div>`)}
+   <div className="row" style=${{marginTop:10}}><input placeholder="Food" value=${n} onChange=${e=>setN(e.target.value)}/><input type="number" style=${{width:100}} placeholder="kcal" value=${c} onChange=${e=>setC(e.target.value)} onKeyDown=${e=>e.key==="Enter"&&add()}/><button className="ghost" onClick=${add}>Add food</button></div></div>
+  <div className="panel"><h2>Search food database</h2>
+   <div className="row"><input placeholder="Search a food, e.g. oat flakes" value=${q} onChange=${e=>setQ(e.target.value)} onKeyDown=${e=>e.key==="Enter"&&find()}/><button className="ghost" onClick=${find} disabled=${busy}>${busy?"Searching":"Search"}</button></div>
+   ${err?html`<p className="mut">${err}</p>`:null}
+   ${res&&!res.length?html`<p className="mut">No matches with calorie data. Try another word.</p>`:null}
+   ${(res||[]).map(p=>html`<div className="item" key=${p.id}><span>${p.name} <small className="mut">${p.brand}</small><br/><small className="mut">${Math.round(p.k)} kcal per 100 g</small></span><input type="number" style=${{width:80}} placeholder="100" aria-label="Grams" value=${gr[p.id]||""} onChange=${e=>setGr({...gr,[p.id]:e.target.value})}/><span style=${{flex:"none"}}>g</span><button className="ghost" onClick=${()=>addDb(p)}>Add to this day</button></div>`)}
+   <p className="mut"><small>Food data from Open Food Facts, licensed under ODbL.</small></p></div>
+  <div className="panel"><h2>This week</h2><div className="chart">${days.map(x=>html`<div key=${x.x}><span>${x.t}</span><i className=${x.t>s.goal?"over":""} style=${{height:(x.t/mx*100)+"%"}}></i><span>${x.l}</span></div>`)}</div></div></div>`;
+}
+
+function Exp({s,upd,wk,fm}){
+ const [f,setF]=useState({date:iso(new Date()),desc:"",cat:"Groceries",amt:""});
+ const inWk=(e,w)=>e.date>=w&&e.date<iso(addDays(dt(w),7));
+ const week=s.exp.filter(e=>inWk(e,wk)).sort((a,b)=>b.date.localeCompare(a.date));
+ const spent=week.reduce((a,e)=>a+e.amt,0);
+ const by=CATS.map(c=>[c,week.filter(e=>e.cat===c).reduce((a,e)=>a+e.amt,0)]).filter(x=>x[1]>0);
+ const past=[5,4,3,2,1,0].map(i=>{const w=iso(addDays(dt(wk),-7*i));return {w,t:s.exp.filter(e=>inWk(e,w)).reduce((a,e)=>a+e.amt,0)}});
+ const mx=Math.max(s.budget*1.2,...past.map(x=>x.t),1);
+ const add=()=>{if(!+f.amt)return;upd(n=>{n.exp.push({id:uid(),date:f.date,desc:f.desc.trim()||f.cat,cat:f.cat,amt:+f.amt})});setF({...f,desc:"",amt:""})};
+ return html`<div>
+  <div className="row"><label>Weekly budget <input type="number" style=${{width:100}} value=${s.budget} onChange=${e=>upd(x=>{x.budget=+e.target.value||0})}/></label><label>Currency <select value=${s.cur} onChange=${e=>upd(x=>{x.cur=e.target.value})}><option value="$">Dollars ($)</option><option value="€">Euros (€)</option></select></label></div>
+  <div className="panel"><div className="big">${fm(spent)} <small className="mut" style=${{fontSize:"1rem",fontWeight:400}}>of ${fm(s.budget)}</small></div>
+   <div className=${"bar"+(spent>s.budget?" over":"")} style=${{margin:"8px 0"}}><i style=${{width:Math.min(100,spent/(s.budget||1)*100)+"%"}}></i></div>
+   <div className="mut">${by.map(([c,v])=>c+" "+fm(v)).join(", ")||"No spending logged this week."}</div></div>
+  <div className="panel"><h2>Add expense</h2><div className="row">
+   <input type="date" value=${f.date} onChange=${e=>setF({...f,date:e.target.value})}/>
+   <input placeholder="Description" value=${f.desc} onChange=${e=>setF({...f,desc:e.target.value})}/>
+   <select value=${f.cat} onChange=${e=>setF({...f,cat:e.target.value})}>${CATS.map(c=>html`<option key=${c}>${c}</option>`)}</select>
+   <input type="number" step="0.01" style=${{width:100}} placeholder="Amount" value=${f.amt} onChange=${e=>setF({...f,amt:e.target.value})} onKeyDown=${e=>e.key==="Enter"&&add()}/>
+   <button className="btn" onClick=${add}>Add expense</button></div>
+   ${week.map(e=>html`<div className="item" key=${e.id}><span>${e.date} ${e.desc} <small className="mut">${e.cat}</small></span><b>${fm(e.amt)}</b><button className="link" onClick=${()=>upd(n=>{n.exp=n.exp.filter(y=>y.id!==e.id)})}>Remove</button></div>`)}</div>
+  <div className="panel"><h2>Last 6 weeks</h2><div className="chart">${past.map(x=>html`<div key=${x.w}><span>${Math.round(x.t)}</span><i className=${x.t>s.budget?"over":""} style=${{height:(x.t/mx*100)+"%"}}></i><span>${short(dt(x.w))}</span></div>`)}</div></div></div>`;
+}
+
+function App(){
+ const [s,setS]=useState(()=>{let st=null;try{const r=localStorage.getItem(KEY);if(r)st=JSON.parse(r)}catch(e){}st=st||seed();if(!st.planImported){st.recipes=[...PLAN,...st.recipes];st.planImported=true}return st});
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}},[s]);
+ const upd=f=>setS(p=>{const n=JSON.parse(JSON.stringify(p));f(n);return n});
+ const [tab,setTab]=useState("menu");
+ const [wk,setWk]=useState(iso(monday(new Date())));
+ const rec=id=>s.recipes.find(r=>r.id===id);
+ const fm=n=>s.cur+(+n||0).toFixed(2);
+ const dayTotal=ds=>{const d=dt(ds);const i=(d.getDay()+6)%7;const m=s.menus[iso(monday(d))]||{};
+  return SLOTS.reduce((a,sl)=>{const r=rec(m[i+"|"+sl]);return a+(r&&s.eaten[ds+"|"+sl]?r.cal:0)},0)+(s.foods[ds]||[]).reduce((a,f)=>a+f.cal,0)};
+ const P={s,upd,wk,rec,fm,dayTotal};
+ const T=[["menu","Menu",Menu],["shop","Shopping",Shop],["rec","Recipes",Recipes],["cal","Calories",Cal],["exp","Expenses",Exp]];
+ const C=T.find(t=>t[0]===tab)[2];
+ return html`<div className="wrap"><header><h1>Meal prep</h1>
+  <div className="wk"><button className="ghost" aria-label="Previous week" onClick=${()=>setWk(iso(addDays(dt(wk),-7)))}>Prev</button>
+  <span>${short(dt(wk))} to ${short(addDays(dt(wk),6))}</span>
+  <button className="ghost" aria-label="Next week" onClick=${()=>setWk(iso(addDays(dt(wk),7)))}>Next</button>
+  <button className="ghost" onClick=${()=>setWk(iso(monday(new Date())))}>This week</button></div></header>
+  <nav>${T.map(t=>html`<button key=${t[0]} className=${tab===t[0]?"on":""} onClick=${()=>setTab(t[0])}>${t[1]}</button>`)}</nav>
+  <${C} ...${P}/></div>`;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+</script>
+</body>
+</html>
